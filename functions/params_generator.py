@@ -8,6 +8,8 @@ This file builds the parameter structures needed for 6D Vlasov simulation solver
 
 @author: Eric A. Comstock
 
+1.5.0-beta.7, Eric A. Comstock, 23-Nov-2026
+1.5.0-beta.5, Eric A. Comstock, 3-Nov-2026
 1.4.1, Eric A. Comstock, 10-May-2026
 1.4.0-rc.2, Eric A. Comstock, 23-Apr-2026
 1.4.0-rc.1, Eric A. Comstock, 17-Apr-2026
@@ -38,6 +40,7 @@ import numpy as np              # Used for vector algebra
 #### Import other files ####
 
 from . import nonlinear_mesh_transformations as nmt    # Used to get its nonlinear mesh functions
+from . import EB_calc
 
 #### Define constants ####
 
@@ -45,13 +48,14 @@ density_baseline = 9e10 # Density of plasma in test cases, m^-3
 
 #### Define functions ####
 
-def generate_Earth_params(Earth_field, B_dipole, v_x, v_y, density, v_therm, grids):
+def generate_Earth_params(Earth_field, B_dipole, E_dipole, v_x, v_y, density, v_therm, grids):
     # This function calculates the parameters needed for the full 6D Vlasov simulation
     #   of a region in Earth's orbit.
     #
     # Inputs:
     #   Earth_field     is the Earth's magnetic field in Teslas
     #   B_dipole        is the magnetic dipole in T*m^3
+    #   E_dipole        is the electric dipole in C*m
     #   v_x             is the velocity of the plasma horizontally in km/s
     #   v_y             is the velocity of the plasma vertically in km/s
     #   density         is the density of the plasma in ions/cm^3
@@ -67,6 +71,7 @@ def generate_Earth_params(Earth_field, B_dipole, v_x, v_y, density, v_therm, gri
     #   Units are m, ms, m_NO (30 amu), and e - the mmm unit system
     #   1 T = 3216.178 m_NO/(ms * e)
     #   1 V = 3.216178 m_NO * m^2/(ms^2 * e)
+    #   1 C*m = 1/1.60217646 × 10-19 e*m
     # Because of this, numerical values for velocity and momentum are the same
     #   for ions in this system of units.
     # When the mass of the particles is different (e.g. H2, H, e-), the mass is
@@ -81,6 +86,7 @@ def generate_Earth_params(Earth_field, B_dipole, v_x, v_y, density, v_therm, gri
     
     # Spacecraft moment in mmm units
     sp_m                = 3216.178 * np.array(B_dipole)
+    sp_m_e              = np.array(E_dipole) / 1.60217646e-19 / EB_calc.eps0
     
     # Calculate amount that the function undershoots the central stream of plasma due to discretization
     v0_dist             = np.exp(min(abs(grid_p)) ** 2 / v_therm ** 2)
@@ -90,15 +96,16 @@ def generate_Earth_params(Earth_field, B_dipole, v_x, v_y, density, v_therm, gri
     
     # Initialize params structure for input to Vlasov solver
     params              = {}
+    params['output']    = {}
     
     # getFEM assembly language for the Dirichlet condition of Earth's ionosphere
     dirichlet_conds     = '''params['p_0'] * np.exp(-0.5*((u - params['v_x'])/params['v_therm'])**2-0.5*((v - params['v_y'])/params['v_therm'])**2-0.5*((w)/params['v_therm'])**2)'''
     zeros = '''0'''
     
     # Initialize electric and magnetic fields for input into getFEM
-    params['E1']        = '''-params['B_earth'] * params['v_y']'''
-    params['E2']        = '''params['B_earth'] * params['v_x']'''
-    params['E3']        = '0'
+    params['E1']        = '''-params['B_earth'] * params['v_y'] + (1 / 4 / np.pi) * (3 * x * (x * params['sp_m_e'][0] + y * params['sp_m_e'][1] + z * params['sp_m_e'][2]) / ((x ** 2 + y ** 2 + z ** 2) ** (5 / 2)) - params['sp_m_e'][0] / ((x ** 2 + y ** 2 + z ** 2) ** (3 / 2)))'''
+    params['E2']        = '''params['B_earth'] * params['v_x'] + (1 / 4 / np.pi) * (3 * x * (x * params['sp_m_e'][0] + y * params['sp_m_e'][1] + z * params['sp_m_e'][2]) / ((x ** 2 + y ** 2 + z ** 2) ** (5 / 2)) - params['sp_m_e'][1] / ((x ** 2 + y ** 2 + z ** 2) ** (3 / 2)))'''
+    params['E3']        = '''(1 / 4 / np.pi) * (3 * x * (x * params['sp_m_e'][0] + y * params['sp_m_e'][1] + z * params['sp_m_e'][2]) / ((x ** 2 + y ** 2 + z ** 2) ** (5 / 2)) - params['sp_m_e'][2] / ((x ** 2 + y ** 2 + z ** 2) ** (3 / 2)))'''
     params['B1']        = '''(1 / 4 / np.pi) * (3 * x * (x * params['sp_m'][0] + y * params['sp_m'][1] + z * params['sp_m'][2]) / ((x ** 2 + y ** 2 + z ** 2) ** (5 / 2)) - params['sp_m'][0] / ((x ** 2 + y ** 2 + z ** 2) ** (3 / 2)))'''
     params['B2']        = '''(1 / 4 / np.pi) * (3 * x * (x * params['sp_m'][0] + y * params['sp_m'][1] + z * params['sp_m'][2]) / ((x ** 2 + y ** 2 + z ** 2) ** (5 / 2)) - params['sp_m'][1] / ((x ** 2 + y ** 2 + z ** 2) ** (3 / 2)))'''
     params['B3']        = '''params['B_earth'] + (1 / 4 / np.pi) * (3 * x * (x * params['sp_m'][0] + y * params['sp_m'][1] + z * params['sp_m'][2]) / ((x ** 2 + y ** 2 + z ** 2) ** (5 / 2)) - params['sp_m'][2] / ((x ** 2 + y ** 2 + z ** 2) ** (3 / 2)))'''
@@ -120,6 +127,7 @@ def generate_Earth_params(Earth_field, B_dipole, v_x, v_y, density, v_therm, gri
     params['v_therm']   = v_therm # Thermal velocity of incoming plasma
     params['B_earth']   = B_earth # Magnetic field of Earth
     params['sp_m']      = sp_m    # Spacecraft magnetic moment
+    params['sp_m_e']    = sp_m_e  # Spacecraft electric moment / eps0
     
     # No change to the grids - maintain hyperrectangular
     params['grid_edit_function']  = nmt.nothing
@@ -143,6 +151,7 @@ def params_example1():
     #                       6D Vlasov simulation
     
     params              = {}
+    params['output']    = {}
     
     params['v_therm']   = 2.9 # Thermal velocity of incoming plasma
     
@@ -192,6 +201,7 @@ def params_example2():
     #   params          is a structure containing all the data needed to run a
     #                       6D Vlasov simulation
     params              = {}
+    params['output']    = {}
     
     params['v_therm']   = 2.9 # Thermal velocity of incoming plasma
     
@@ -241,6 +251,7 @@ def params_example3():
     #   params          is a structure containing all the data needed to run a
     #                       6D Vlasov simulation
     params              = {}
+    params['output']    = {}
     
     params['v_therm']   = 2.9 # Thermal velocity of incoming plasma
     
@@ -293,6 +304,7 @@ def params_example4():
     #   params          is a structure containing all the data needed to run a
     #                       6D Vlasov simulation
     params              = {}
+    params['output']    = {}
     
     Mach                = 2# Incoming Mach number
     params['gamma']     = 1.4 # specific heat ratio
@@ -357,6 +369,7 @@ def params_example5():
     
     # Initialize params structure for input to Vlasov solver
     params              = {}
+    params['output']    = {}
     
     # getFEM assembly language for the Dirichlet condition of Earth's ionosphere
     dirichlet_conds     = '''params['p_0'] * np.exp(-0.5*((u - params['v_x'])/params['v_therm'])**2-0.5*((v - params['v_y'])/params['v_therm'])**2-0.5*((w)/params['v_therm'])**2)'''

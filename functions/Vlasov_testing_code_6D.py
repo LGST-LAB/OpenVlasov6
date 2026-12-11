@@ -7,7 +7,9 @@ This file conducts the tests needed for 6D Vlasov simulation validation, allowin
  
 @author: Eric A. Comstock
 
-1.5-beta.1, Eric A. Comstock, 17-Sep-2026
+1.5.0-beta.7, Eric A. Comstock, 23-Nov-2026
+1.5.0-beta.2, Eric A. Comstock, 23-Oct-2026
+1.5.0-beta.1, Eric A. Comstock, 17-Sep-2026
 1.4.2, Eric A. Comstock, 11-May-2026
 1.4.0-rc.2, Eric A. Comstock, 23-Apr-2026
 1.4.0-rc.1, Eric A. Comstock, 17-Apr-2026
@@ -426,8 +428,8 @@ def eval3D3V(params, grids, mass, q, plot = True, print_force = False):
                        (49,[0., 0., 0., 0., -1., 0.]), # Velocity extreme
                        (50,[0., 0., 0., 0., 0.,  1.]), # Velocity extreme
                        (51,[0., 0., 0., 0., 0., -1.])): # Velocity extreme
-      # mark and label the 12 boundaries
-      m.set_region(rg, m.outer_faces_with_direction(normal, 0.75))
+        # mark and label the 12 boundaries
+        m.set_region(rg, m.outer_faces_with_direction(normal, 0.75))
     # create an empty real model
     md              = gf.Model('real')
     # declare that "f" is an unknown of the system, representing density in
@@ -457,7 +459,6 @@ def eval3D3V(params, grids, mass, q, plot = True, print_force = False):
     
     # add generic assembly brick for the bulk of the simulation
     md.add_linear_term(mim, vlasov)
-    
  
     A_vec = f'([X(4); X(5); X(6); 0; 0; 0]/{mass}' + \
             f' + {q}*([0; 0; 0; E1; E2; E3]' + \
@@ -647,9 +648,11 @@ def iterateEB(params, grids, mass, q, advanced_params = False):
     # This for loop iterates over every fluid in the plasma, calculating its density
     #   from the Vlasov equation (through the eval3D3V function) and using it to
     #   get its contribution to both the force and the electromagnetic fields
+    result_array_list = []
     for i in range(len(mass)):
         # Find force, sim stability, and densities from each fluid
         force, stability, result_arrays = eval3D3V(params, grids, mass[i], q[i])
+        result_array_list.append(result_arrays)
         # Calculate electromagnetic field from densities
         E1, E2, E3, B1, B2, B3, uniqs   = EB_calc.EB_compute(result_arrays, q[i], grids, False)
         # Add up force and EM field contributions for each fluid.
@@ -686,7 +689,7 @@ def iterateEB(params, grids, mass, q, advanced_params = False):
         E               = np.array([E1tot, E2tot, E3tot])
         B               = np.array([B1tot, B2tot, B3tot])
         J               = np.array([J1tot, J2tot, J3tot])
-        sigma_P         = EB_calc.sigma_compute(E, B, J)
+        sigma_P         = EB_calc.sigma_compute(E, B, J, [params['v_x'], params['v_y'], 0])
         params['fJ1']   = scipy.interpolate.RegularGridInterpolator(uniqs, J1tot, method='linear')
         params['fJ2']   = scipy.interpolate.RegularGridInterpolator(uniqs, J2tot, method='linear')
         params['fJ3']   = scipy.interpolate.RegularGridInterpolator(uniqs, J3tot, method='linear')
@@ -695,7 +698,7 @@ def iterateEB(params, grids, mass, q, advanced_params = False):
     # Using params as the communication channel, let the code know that the EM fields
     #   are now included.
     params['E&B fields included'] = True
-    return forcetot, stability, result_arrays, params
+    return forcetot, stability, result_array_list, params
  
 def iterateEB_until_result(params, grids, fluids, advanced_params = False, rmserrormax = 1e-6):
     # This function iterates a Vlasov simulation for all fluids given, giving
@@ -730,9 +733,9 @@ def iterateEB_until_result(params, grids, fluids, advanced_params = False, rmser
     
     # Perform an initial iteration to get a baseline of the EM fields and density.
     #   Advan
-    force, stability, result_arrays, params = iterateEB(params, grids, fluids[0], fluids[1])
+    force, stability, result_array_list, params = iterateEB(params, grids, fluids[0], fluids[1])
     # Initialize loop to be used during the simulation
-    prev_sim        = result_arrays[0] # Previous simulation results for comparison
+    prev_sim        = result_array_list[0][0] # Previous simulation results for comparison
     N               = len(prev_sim) # Number of FEM nodes (not DoF, but nodes in the simulation)
     error           = 1 # Initial error estimate is 100% - must come down to converge.
                         # As a side note, technically if you set rmserrormax > 1 then
@@ -740,13 +743,13 @@ def iterateEB_until_result(params, grids, fluids, advanced_params = False, rmser
     # Main while loop governing the code iteration
     while error     > rmserrormax:
         # Perform one iteration
-        force, stability, result_arrays, params = iterateEB(params, grids, fluids[0], fluids[1], advanced_params)
-        now_sim     = result_arrays[0] # Update current simulation for error calculation
+        force, stability, result_array_list, params = iterateEB(params, grids, fluids[0], fluids[1], advanced_params)
+        now_sim     = result_array_list[0][0] # Update current simulation for error calculation
         error       = np.linalg.norm(prev_sim - now_sim) / np.sqrt(N) / np.linalg.norm(prev_sim) # Calculate error
         logging.info('error: '+str( error)) # Log error for this iteration
         prev_sim    = now_sim # Update previous simulation for error calculation
     # Output forces and log the final results
     logging.info('Total force (N): '+str( np.linalg.norm(force)))
     logging.info('Total force (kg*m/s/yr): '+str( np.linalg.norm(force*31557600))) # Multiplied by # of seconds in a year
- 
-    return force, stability, params
+    
+    return force, stability, params, result_array_list
