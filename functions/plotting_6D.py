@@ -8,6 +8,9 @@ This file conducts the plotting needed for 6D Vlasov simulation, and has a whole
 
 @author: Eric A. Comstock
 
+1.5.0-beta.9, Eric A. Comstock, 8-Dec-2026
+1.5.0-beta.7, Eric A. Comstock, 23-Nov-2026
+1.5.0-beta.3, Eric A. Comstock, 27-Oct-2026
 1.3.5-dev.1, Eric A. Comstock, 24-Mar-2026
 1.3.4, Eric A. Comstock, 19-Mar-2026
 1.3.3, Eric A. Comstock, 17-Mar-2026
@@ -29,6 +32,7 @@ import matplotlib.pyplot as plt # Used for plotting if requested by the code
 import matplotlib.colors as colors
 import time
 from . import EB_calc
+from scipy.interpolate import RegularGridInterpolator
 
 #### Define constants ####
 
@@ -127,7 +131,7 @@ def plot_conv(stuff, labels):
     # Save figure as a .pdf file, in such a way that it does not overwrite any others
     plt.savefig('Convergence' + time.strftime("%Y,%m,%d %H,%M,%S", time.gmtime()) + '.pdf', format='pdf', bbox_inches='tight')
 
-def plot2D(X, Y, data, ctext, lpd):
+def plot2D(X, Y, data, ctext, lpd, cmap = cmap, lvls = 4):
     # This function plots 1 2D filled contour graph
     #   as well as the machine error as a separate, dashed line.
     #
@@ -137,15 +141,35 @@ def plot2D(X, Y, data, ctext, lpd):
     #   data    is the data being plotted, as a 2D array
     #   ctext   are the labels of the contours
     #   lpd     is the pading of the labels
+    #   lvls    is number of levels
     #
     # Outputs:
     #   Plots of the convergence, compared with machine precision
     
+    # Interpolate the data onto a finer grid for smoother contours
+    
+    n_interp = 200
+    x = X[0, :]
+    y = Y[:, 0]
+    
+    data = np.maximum(data, np.zeros(data.shape))
+    interpolator = RegularGridInterpolator(
+        (y, x), data, method='linear',
+        bounds_error=False, fill_value=None
+    )
     # If the data range is small, mess with the maximum density to make the data
     #   in the center of the range
     vmax                    = np.max(data) + np.abs(np.min(data))
-    # Similarly, ensure that the data range goes down to zero
+    
+    # Ensure that the data range goes down to zero
     norm                    = colors.Normalize(vmin=0, vmax=vmax)
+    
+    x_fine = np.linspace(x.min(), x.max(), n_interp)
+    y_fine = np.linspace(y.min(), y.max(), n_interp)
+    X, Y = np.meshgrid(x_fine, y_fine)
+    
+    points = np.stack((Y, X), axis=-1)
+    data = interpolator(points)
     
     # This ensures that the colorbar is plotted correctly - a second, modified set
     #   of data is deployed underneath the real data, and the colorbar is adapted
@@ -154,14 +178,14 @@ def plot2D(X, Y, data, ctext, lpd):
     data_modified[0,0]      = 0 # ensure that the minimum values are accounted for
     data_modified[-1,-1]    = vmax # ensure that the maximum values are accounted for
     # Plot the modified data and set the colorbar to them
-    cf                      = plt.contourf(X, Y, data_modified, levels = 4, cmap = cmap, norm = norm)
+    cf                      = plt.contourf(X, Y, data_modified, levels = lvls, cmap = cmap, norm = norm)
     cbar                    = plt.colorbar() # Plot the colorbar for the modified data
     
     # Set the colorbar labels
     cbar.set_label(ctext, labelpad = lpd)
     
     # Actual plotting the filled contour, on top of the modified data (to cover it up, but not the colorbar)
-    plt.contourf(X, Y, data, levels = 4, cmap = cmap, norm = norm)
+    plt.contourf(X, Y, data, levels = lvls, cmap = cmap, norm = norm)
     
     # Ensure that the plots are tightly squeezed, to make sure they fit in the paper
     plt.locator_params(tight=True, nbins=6)
@@ -376,3 +400,198 @@ def plot_slice_density_maps(grid_x, grid_p, density, x_inv, y_inv, z_inv, u_inv,
     
     # Call function to actually plot everything
     plot6D(grid_x, grid_p, v_x, v_y, density_xy, density_xz, density_yz, density_uv, density_uw, density_vw, meshfunc)
+'''
+def plots_default(result_arrays, params, grids):
+    density, x, y, z, u, v, w = result_arrays
+    #### Density extraction as a function of position and momentum ####
+    x_uniq, x_inv   = np.unique(x, return_inverse = True)
+    y_uniq, y_inv   = np.unique(y, return_inverse = True)
+    z_uniq, z_inv   = np.unique(z, return_inverse = True)
+    u_uniq, u_inv   = np.unique(u, return_inverse = True)
+    v_uniq, v_inv   = np.unique(v, return_inverse = True)
+    w_uniq, w_inv   = np.unique(w, return_inverse = True)
+    #### Plotting ####
+    plot_slice_density_maps(grids[0], grids[1], density, x_inv, y_inv, z_inv, u_inv, v_inv, w_inv, params['v_x'], params['v_y'], params['grid_edit_function'])
+'''
+def plots_default(result_arrays, params, grids):
+    # This function extracts the density distribution across position and momentum
+    # space and generates the default density slice plots using the provided parameters
+    # and grids.
+    #
+    # Inputs:
+    #   result_arrays   is a list containing the density, position coordinates (x, y, z),
+    #                   and momentum coordinates (u, v, w) for every FEM grid point
+    #   params          is a dictionary containing simulation parameters, including the
+    #                   velocity components and grid editing function
+    #   grids           is a tuple containing the position and momentum grids
+    #
+    # Outputs:
+    #   None            generates density slice plots using plot_slice_density_maps
+
+    density, x, y, z, u, v, w = result_arrays
+
+    #### Density extraction as a function of position and momentum ####
+
+    # Get unique coordinate values and their corresponding inverse indices
+    #   for reconstructing the multidimensional density distribution
+    x_uniq, x_inv   = np.unique(x, return_inverse = True)
+    y_uniq, y_inv   = np.unique(y, return_inverse = True)
+    z_uniq, z_inv   = np.unique(z, return_inverse = True)
+    u_uniq, u_inv   = np.unique(u, return_inverse = True)
+    v_uniq, v_inv   = np.unique(v, return_inverse = True)
+    w_uniq, w_inv   = np.unique(w, return_inverse = True)
+
+    #### Plotting ####
+
+    # Generate the default density slice maps using the position and momentum grids,
+    #   density distribution, coordinate indices, and user-defined plotting parameters
+    plot_slice_density_maps(grids[0], grids[1], density, x_inv, y_inv, z_inv, u_inv, v_inv, w_inv, params['v_x'], params['v_y'], params['grid_edit_function'])
+    
+def plot_species_slice_density_maps(result_array_lists, params, grids):
+    # This function plots the spatial density distributions of electrons and ions
+    #   from a 6D Vlasov simulation. It generates six 2D plots, arranged in a
+    #   horizontal 2x3 grid, with the electron distributions on the top row and
+    #   the ion distributions on the bottom row.
+    #
+    # Inputs:
+    #   result_array_lists  is a list containing two sets of simulation results:
+    #                           result_array_lists[0] contains the electron data
+    #                           result_array_lists[1] contains the ion data
+    #                       Each set contains the arrays:
+    #                           density, x, y, z, u, v, w
+    #   grids               contains the position and momentum grids
+    #   params              contains the simulation parameters, including
+    #                       'grid_edit_function' for nonlinear mesh transformation
+    #
+    # Outputs:
+    #   A figure containing the xy, xz, and yz spatial density slices for both
+    #       electrons and ions, with density expressed in m^-3.
+
+    # Extract plotting information from the grids and simulation parameters
+    grid_x       = grids[0]
+    grid_p       = grids[1]
+    meshfunc     = params['grid_edit_function']
+
+    # Extract point numbers and plotting information from the position grid
+    Nx           = len(grid_x)  # Number of points in the position grid
+    Np           = len(grid_p)  # Number of points in the momentum grid
+
+    xms          = (Nx - 1) // 2  # Central position index for slicing
+
+    # Create meshgrids for the plotting
+    X1_base, X2_base = np.meshgrid(grid_x, grid_x)
+    custom_bounds = [grid_x, grid_x, grid_x, grid_p, grid_p, grid_p]
+
+    # Generate the figure, with three spatial projections per species
+    plt.figure(figsize=(7, 3.5))
+    plt.subplots_adjust(left=0.10, right=0.98, top=0.90, bottom=0, wspace=0.55, hspace=0.35)
+
+    # Label pads are negative to ensure that the graphs fit in the figure
+    labelpadx = -1
+    labelpady = -3
+
+    # Iterate through electrons and ions
+    for species_index, species_name in enumerate([r'$\rho_e$', r'$\rho_i$']):
+        
+        if species_name == r'$\rho_e$':
+            cmap = 'PuBuGn'
+        else:
+            cmap = 'plasma_r'
+
+        # Extract the density and coordinate arrays for the current species
+        density, x, y, z, u, v, w = result_array_lists[1 - species_index]
+
+        # Generate inverse indices for each coordinate
+        x_uniq, x_inv = np.unique(x, return_inverse=True)
+        y_uniq, y_inv = np.unique(y, return_inverse=True)
+        z_uniq, z_inv = np.unique(z, return_inverse=True)
+        u_uniq, u_inv = np.unique(u, return_inverse=True)
+        v_uniq, v_inv = np.unique(v, return_inverse=True)
+        w_uniq, w_inv = np.unique(w, return_inverse=True)
+
+        # Initialize graphed outputs as zero numpy arrays for storage
+        density_xy = np.zeros([Nx, Nx])
+        density_xz = np.zeros([Nx, Nx])
+        density_yz = np.zeros([Nx, Nx])
+
+        # Iterate through every FEM point, integrating over momentum space
+        #   while retaining a central slice in the third spatial dimension
+        for i in range(len(density)):
+
+            # Extract the inverse indices for the current FEM point
+            xi = x_inv[i]
+            yi = y_inv[i]
+            zi = z_inv[i]
+            ui = u_inv[i]
+            vi = v_inv[i]
+            wi = w_inv[i]
+
+            # Integrate over momentum space to generate the xy density slice
+            if zi == xms:
+                density_xy[xi][yi] += (
+                    EB_calc.find_element_size(grid_p, Np, ui) *
+                    EB_calc.find_element_size(grid_p, Np, vi) *
+                    EB_calc.find_element_size(grid_p, Np, wi) *
+                    density[i]
+                )
+
+            # Integrate over momentum space to generate the xz density slice
+            if yi == xms:
+                density_xz[xi][zi] += (
+                    EB_calc.find_element_size(grid_p, Np, ui) *
+                    EB_calc.find_element_size(grid_p, Np, vi) *
+                    EB_calc.find_element_size(grid_p, Np, wi) *
+                    density[i]
+                )
+
+            # Integrate over momentum space to generate the yz density slice
+            if xi == xms:
+                density_yz[yi][zi] += (
+                    EB_calc.find_element_size(grid_p, Np, ui) *
+                    EB_calc.find_element_size(grid_p, Np, vi) *
+                    EB_calc.find_element_size(grid_p, Np, wi) *
+                    density[i]
+                )
+
+        # Rescale the plotting meshes to match the nonlinear simulation mesh
+        X_xy, Y_xy = rescale_62(
+            X1_base, X2_base, 0, 1, meshfunc, custom_bounds
+        )
+        X_xz, Z_xz = rescale_62(
+            X1_base, X2_base, 0, 2, meshfunc, custom_bounds
+        )
+        Y_yz, Z_yz = rescale_62(
+            X1_base, X2_base, 1, 2, meshfunc, custom_bounds
+        )
+
+        # Determine the subplot positions for the current species
+        subplot_start = species_index * 3
+        
+        lvls = 8
+
+        # Plot x vs y in position space
+        plt.subplot(2, 3, subplot_start + 1)
+        plot2D(X_xy, Y_xy, np.transpose(density_xy)/1e12, species_name + '($10^{12} m^{-3}$)', 0, cmap = cmap, lvls = lvls)
+        plt.xlabel('$x_1$ (m)', labelpad=labelpadx)
+        plt.ylabel('$x_2$ (m)', labelpad=labelpady)
+
+        # Plot x vs z in position space
+        plt.subplot(2, 3, subplot_start + 2)
+        plot2D(X_xy, Y_xy, np.transpose(density_xz)/1e12, species_name + '($10^{12} m^{-3}$)', 0, cmap = cmap, lvls = lvls)
+        plt.xlabel('$x_1$ (m)', labelpad=labelpadx)
+        plt.ylabel('$x_3$ (m)', labelpad=labelpady)
+
+        # Plot y vs z in position space
+        plt.subplot(2, 3, subplot_start + 3)
+        plot2D(X_xy, Y_xy, np.transpose(density_yz)/1e12, species_name + '($10^{12} m^{-3}$)', 0, cmap = cmap, lvls = lvls)
+        plt.xlabel('$x_2$ (m)', labelpad=labelpadx)
+        plt.ylabel('$x_3$ (m)', labelpad=labelpady)
+
+    # Save figure as a PDF file, in such a way that it does not overwrite others
+    plt.savefig(
+        'Species_density_graphs' +
+        time.strftime("%Y,%m,%d %H,%M,%S", time.gmtime()) +
+        '.pdf',
+        format='pdf',
+        bbox_inches='tight'
+    )

@@ -1,9 +1,33 @@
-# OpenVlasov6 1.5-beta.1
+# OpenVlasov6 1.5.0-beta.9
 3D-3V GetFEM-based Vlasov solver
 
 This solver depends on the software package GetFEM (which can be found at [getfem.org](getfem.org)) to function - specifically its Python interface. Instructions to find and install it can be found at [getfem.org/download.html](getfem.org/download.html). OpenVlasov6 works on python versions 3.7 to 3.13 and GetFEM version 5.4, and both prebuilt GetFEM interfaces (such as the version of GetFEM 5.4 with Python 3.7 on Anaconda given on getfem.org/download.html) and custom-built ones will work.
 
-### Changes in 1.5-beta.1
+### Changes in 1.5.0-beta.9
+Complete rewrite and revamp of commenting across the program
+
+### Changes in 1.5.0-beta.8
+Major edits and clarifications to commenting and code.
+
+### Changes in 1.5.0-beta.7
+Fixed error in electric dipole calculation that was causing +/- dipoles to be calculated incorrectly.
+
+### Changes in 1.5.0-beta.6
+Fixed error in electric dipole calculation that was using the wrong unit conversion, and fixed electron ion swap issue in species_plots.
+
+### Changes in 1.5.0-beta.5
+Fixed errors in conductivity calculation that were causing divisions by zero, and added electric dipoles to the MHD thruster params generator example code.
+
+### Changes in 1.5.0-beta.4
+Updated main.py with ability to call plotting functions seperately from the main code.
+
+### Changes in 1.5.0-beta.3
+Reorganized plotting and added combined electron/ion view of spatial distributions
+
+### Changes in 1.5.0-beta.2
+Added more detail to parameters so that more infromation can be extracted from the outputs of Vlasov_testing_code_6D.py
+
+### Changes in 1.5.0-beta.1
 Added conductivity calculation and parameters through the params['fsP'] function
 
 ### Changes in 1.4.2

@@ -8,7 +8,15 @@ To run the code under set parameters, modify the part of the code that says "Mod
 
 @author: Eric A. Comstock
 
-1.5-beta.1, Eric A. Comstock, 17-Sep-2026
+1.5.0-beta.9, Eric A. Comstock, 8-Dec-2026
+1.5.0-beta.8, Eric A. Comstock, 7-Dec-2026
+1.5.0-beta.7, Eric A. Comstock, 23-Nov-2026
+1.5.0-beta.6, Eric A. Comstock, 5-Nov-2026
+1.5.0-beta.5, Eric A. Comstock, 3-Nov-2026
+1.5.0-beta.4, Eric A. Comstock, 2-Nov-2026
+1.5.0-beta.3, Eric A. Comstock, 27-Oct-2026
+1.5.0-beta.2, Eric A. Comstock, 23-Oct-2026
+1.5.0-beta.1, Eric A. Comstock, 17-Sep-2026
 1.4.2, Eric A. Comstock, 11-May-2026
 1.4.1, Eric A. Comstock, 10-May-2026
 1.4.0, Eric A. Comstock, 30-Apr-2026
@@ -32,6 +40,7 @@ To run the code under set parameters, modify the part of the code that says "Mod
 1.1.0, Eric A. Comstock, 20-Nov-2025
 1.0.1, Eric A. Comstock, 14-Oct-2025
 1.0.0, Eric A. Comstock, 3-Oct-2025
+Pre-1.0.0, Vlasov_testing_code_6D was used as the main file.
 """
 
 #### Import basic modules ####
@@ -48,17 +57,18 @@ from functions import utils                     # general utility functions
 
 #### Running code with specifics - Modify this part! ####
 
-grids  = Vlasov_testing_code_6D.make_grids_sinh(5, 8, 10, 11, 0.2, 1.5)
+grids  = Vlasov_testing_code_6D.make_grids_sinh(3, 3, 5, 7, 0.2, 1.5)
 
-mag_mass_kg =0
+mag_mass_kg = 10
 
-params = params_generator.params_example3()#params_generator.generate_Earth_params(80e-6, [0, 0, mag_mass_kg*1e-3*1.48/7.8], -7.8, 0, 1e6, 1.5, grids)
+params = params_generator.generate_Earth_params(18e-6, [0, 0, mag_mass_kg*1e-3*1.48/7.8], [0, 1e-10 * 1000 * 8.8541878188e-12 * 0.05 / np.log(20), 0], -7.8, 0, 1e6, 1.5, grids)
 
 fluids  = [[1, 1/1800/30], [1, -1]] # NO+ and electrons
 
-force, stability, params = Vlasov_testing_code_6D.iterateEB_until_result(params, grids, fluids, True, rmserrormax=1e-2)
+force, stability, params, result_array_list = Vlasov_testing_code_6D.iterateEB_until_result(params, grids, fluids, True, rmserrormax=0.01)
+
+plotting_6D.plot_species_slice_density_maps(result_array_list, params, grids)
 
 #### Shelving all data for potential later use ####
 
-# Fix this later before 1.4 comes out
-#utils.save_everything()
+utils.save_everything()

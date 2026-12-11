@@ -11,9 +11,11 @@ This file included the framework for getting the electromagnetic fields from a p
 
 @author: Eric A. Comstock
 
-1.5-beta.1, Eric A. Comstock, 17-Sep-2026
+1.5.0-beta.9, Eric A. Comstock, 8-Dec-2026
+1.5.0-beta.5, Eric A. Comstock, 3-Nov-2026
+1.5.0-beta.1, Eric A. Comstock, 17-Sep-2026
 1.3.4, Eric A. Comstock, 19-Mar-2026
-1.1, Eric A. Comstock, 20-Nov-2025
+1.1.0, Eric A. Comstock, 20-Nov-2025
 1.0.1, Eric A. Comstock, 14-Oct-2025
 1.0, Eric A. Comstock, 3-Oct-2025
 0.1, Eric A. Comstock, 26-Sep-2025
@@ -24,6 +26,10 @@ This file included the framework for getting the electromagnetic fields from a p
 
 import numpy as np  # Used for vector algebra and for getFEM
 
+
+
+from . import utils
+
 #### Define constants ####
 
 # Electric vacuum permittivity and magnetic vacuum permeability
@@ -31,6 +37,7 @@ import numpy as np  # Used for vector algebra and for getFEM
 #   Units are m, ms, m_NO (30 amu), and e - the mmm unit system
 #   1 T = 3216.178 m_NO/(ms * e)
 #   1 V = 3.216178 m_NO * m^2/(ms^2 * e)
+#   1 S/m = 1.941e12 ms * e^2/(m_NO * m^3)
 # We get eps0 = 8.8541878188e-12 F/m or s^4 A^2 / (m^3 kg) or s^2 C^2 / (m^3 kg)
 #   so ms^2 e^2 / (m^3 m_NO) = 5.15288e-19 F/m
 #   ,thus, eps0 = 17182972 ms^2 e^2 / (m^3 m_NO)
@@ -61,7 +68,7 @@ def find_element_size(gridlist, N, i):
     else:                   # If we are in the middle, use the average of elements on either side
         esize   = (gridlist[i + 1] - gridlist[i - 1]) / 2
     return esize
-
+'''
 def J_compute(result_arrays, q, grids):
     density, x, y, z, u, v, w = result_arrays
     
@@ -100,14 +107,109 @@ def J_compute(result_arrays, q, grids):
         J2_xyz[xi][yi][zi]      += density[i] * v[i] * q
         J3_xyz[xi][yi][zi]      += density[i] * w[i] * q
     return J1_xyz, J2_xyz, J3_xyz
+'''
+def J_compute(result_arrays, q, grids):
+    # This function computes the 3D current density components from the FEM results
+    # by summing the contributions of each 6D FEM point onto a 3D spatial grid.
+    #
+    # Inputs:
+    #   result_arrays   is a list containing the density, position coordinates (x, y, z),
+    #                   and momentum coordinates (u, v, w) for every FEM grid point
+    #   q               is the charge of the particle being analyzed
+    #   grids           is a tuple containing the position and momentum grids
+    #
+    # Outputs:
+    #   J1_xyz          is the x-component of the 3D current density (e * m / ms)
+    #   J2_xyz          is the y-component of the 3D current density (e * m / ms)
+    #   J3_xyz          is the z-component of the 3D current density (e * m / ms)
 
-def sigma_compute(E, B, J):
-    Bhat = B / np.linalg.norm(B, axis = 0)
-    Epar =  np.sum(E * Bhat, axis=0) * Bhat
-    Eperp = E - Epar
+    density, x, y, z, u, v, w = result_arrays
+
+    N               = len(density) # Number of FEM grid points
+
+    # Get unique and inverse points for reconstructing the 6D mesh from the 1D density
+    #   and coordinate lists
+    x_uniq, x_inv   = np.unique(x, return_inverse = True)
+    y_uniq, y_inv   = np.unique(y, return_inverse = True)
+    z_uniq, z_inv   = np.unique(z, return_inverse = True)
+    u_uniq, u_inv   = np.unique(u, return_inverse = True)
+    v_uniq, v_inv   = np.unique(v, return_inverse = True)
+    w_uniq, w_inv   = np.unique(w, return_inverse = True)
+
+    ## Compute 3D charge density and current
+
+    # Extract dimensions from the grids tuple
+    grid_x, grid_p  = grids
+
+    Nx              = len(grid_x) # Number of points in the position grid
+
+    # Initializing outputs and intermediate variables to save memory operations
+    J1_xyz          = np.zeros([Nx, Nx, Nx]) # Magnetic x-pole strength per cell (e * m / ms)
+    J2_xyz          = np.zeros([Nx, Nx, Nx]) # Magnetic y-pole strength per cell (e * m / ms)
+    J3_xyz          = np.zeros([Nx, Nx, Nx]) # Magnetic z-pole strength per cell (e * m / ms)
+
+    # Iterate through every FEM point, numerically integrating their densities together
+    for i in range(N):
+        # Get the corresponding 3D spatial grid indices for the current FEM point
+        xi                      = x_inv[i]
+        yi                      = y_inv[i]
+        zi                      = z_inv[i]
+
+        # Find the current contribution from each 6D FEM cell and add it to the corresponding 3D grid point
+        J1_xyz[xi][yi][zi]      += density[i] * u[i] * q
+        J2_xyz[xi][yi][zi]      += density[i] * v[i] * q
+        J3_xyz[xi][yi][zi]      += density[i] * w[i] * q
+    return J1_xyz, J2_xyz, J3_xyz
+'''
+def sigma_compute(E, B, J, v):
+    Bhat = utils.safe_hatify(B)
+    E_pf = E + np.cross(v, B, axis=0)
+    Epar =  np.sum(E_pf * Bhat, axis=0) * Bhat
+    Eperp = E_pf - Epar
     Jpar =  np.sum(J * Bhat, axis=0) * Bhat
     Jperp = J - Jpar
-    sigma_P = np.sum(Jperp * Eperp, axis=0) / np.linalg.norm(Eperp, axis = 0) ** 2
+    
+    numerator = np.sum(Jperp * Eperp, axis=0)
+    denominator = np.linalg.norm(Eperp, axis=0)**2
+
+    sigma_P = np.zeros_like(numerator, dtype=float)
+
+    np.divide(numerator, denominator, out=sigma_P, where=np.linalg.norm(Eperp, axis=0) > 0)
+    return sigma_P
+'''
+def sigma_compute(E, B, J, v):
+    # This function computes the perpendicular (Pedersen) conductivity by calculating
+    # the ratio of the perpendicular current density to the perpendicular electric field
+    # in the plasma rest frame.
+    #
+    # Inputs:
+    #   E               is the electric field vector
+    #   B               is the magnetic field vector
+    #   J               is the current density vector
+    #   v               is the plasma velocity vector
+    #
+    # Outputs:
+    #   sigma_P         is the perpendicular (Pedersen) conductivity, calculated as the
+    #                   ratio of the perpendicular current density and electric field
+
+    Bhat = utils.safe_hatify(B)
+    E_pf = E + np.cross(v, B, axis=0)
+    Epar =  np.sum(E_pf * Bhat, axis=0) * Bhat
+    Eperp = E_pf - Epar
+    Jpar =  np.sum(J * Bhat, axis=0) * Bhat
+    Jperp = J - Jpar
+
+    # Calculate the dot product of the perpendicular current density and electric field
+    numerator = np.sum(Jperp * Eperp, axis=0)
+
+    # Calculate the squared magnitude of the perpendicular electric field
+    denominator = np.linalg.norm(Eperp, axis=0)**2
+
+    # Initialize the perpendicular conductivity array to prevent division by zero
+    sigma_P = np.zeros_like(numerator, dtype=float)
+
+    # Calculate the perpendicular conductivity only where the perpendicular electric field is nonzero
+    np.divide(numerator, denominator, out=sigma_P, where=np.linalg.norm(Eperp, axis=0) > 0)
     return sigma_P
 
 def EB_compute(result_arrays, q, grids, FEM_data = True, return_potential = False):
